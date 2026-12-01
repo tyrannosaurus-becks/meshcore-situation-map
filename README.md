@@ -6,9 +6,9 @@ The main reason many people have MeshCore is to understand what's going on aroun
 - Where are the roads passable? Where are they out?
 - Does anywhere nearby need volunteers to help?
 
-If we were Tony Stark, we would ask Jarvis. Jarvis might show us a cool 3D projected map of the current situation with little pins everywhere and Tony might exclaim, aha, the team should take X route! Or Tony might ask Jarvis, who would recommend a route. This repo is an exploration of iteratively moving towards those use cases.
+If we were Tony Stark, we would ask Jarvis. Jarvis might show us a cool 3D projected map of the current situation with little pins everywhere and Tony might exclaim, aha, the team should take X route! Or Tony might ask Jarvis how to get to Timbuktu, who would then simply recommend a route. 
 
-We need to:
+This repo is an exploration of iteratively moving towards those use cases. We need to:
 - Read messages from a channel
 - Use AI to interpret them
 - Add pins to a map stored locally describing the currently known information, including its recency/staleness
