@@ -1,2 +1,22 @@
-# meshcore-situation-map
-An exploration of mapping informational channel messages to points on a map.
+# MeshCore Situation Map
+
+The main reason many people have MeshCore is to understand what's going on around them after a major emergency like an earthquake, where communication is down. Some questions they might have are:
+
+- Where can I get resources like shelter, food, and water?
+- Where are the roads passable? Where are they out?
+- Does anywhere nearby need volunteers to help?
+
+If we were Tony Stark, we would ask Jarvis. Jarvis might show us a cool 3D projected map of the current situation with little pins everywhere and Tony might exclaim, aha, the team should take X route! Or Tony might ask Jarvis, who would recommend a route. This repo is an exploration of iteratively moving towards those use cases.
+
+We need to:
+- Read messages from a channel
+- Use AI to interpret them
+- Add pins to a map stored locally describing the currently known information, including its recency/staleness
+- Make the map directly visible
+- Make AI able to answer questions for those who can't directly see the map, in a way that can be succinctly posted to a channel
+
+# Architectural Guidelines
+
+- Absolutely ZERO code in this repo can assume the server's internet is up - it can ONLY talk to MeshCore
+- Therefore, all data and AI models must run locally and must be pre-cached at application start time
+- This model must be as conservative as possible in using MeshCore "bandwidth" - for example, if asked "Where bridges are out," instead of responding with a list, the bot must ask the user to clarify where they want to go and give a succinct answer - it doesn't send all the data, only the result of its computations
