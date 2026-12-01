@@ -9,11 +9,11 @@ The main reason many people have MeshCore is to understand what's going on aroun
 If we were Tony Stark, we would ask Jarvis. Jarvis might show us a cool 3D projected map of the current situation with little pins everywhere and Tony might exclaim, aha, the team should take X route! Or Tony might ask Jarvis how to get to Timbuktu, who would then simply recommend a route. 
 
 This repo is an exploration of iteratively moving towards those use cases. We need to:
-- Read messages from a channel
-- Use AI to interpret them
-- Add pins to a map stored locally describing the currently known information, including its recency/staleness
-- Make the map directly visible
-- Make AI able to answer questions for those who can't directly see the map, in a way that can be succinctly posted to a channel
+- Read messages from a channel where people are encouraged to post, "X bridge is out", "Y hospital needs volunteers", "X building has a warming shelter", and "X city has its power up and functioning gas stations", all in natural language
+- Use locally-hosted AI to interpret them
+- Add pins to a locally hosted map stored locally describing the currently known information, including its recency/staleness
+- Make the map directly visible via a local html page for owners of the computer running the application
+- Make AI able to answer questions in a channel for those who can't directly see the map, in a way that can be succinctly posted to a channel - with responses easy to filter out of repeater traffic if necessary, using region scopes or some such approach (tbd)
 
 # Architectural Guidelines
 
