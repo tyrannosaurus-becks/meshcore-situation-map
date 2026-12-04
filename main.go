@@ -2,13 +2,16 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"github.com/OwlShack/meshcore-go/companion"
 	"github.com/OwlShack/meshcore-go/companion/client"
 	"github.com/OwlShack/meshcore-go/companion/transport"
+	"github.com/jdkato/prose/v3"
 )
 
 func main() {
@@ -72,15 +75,75 @@ func handlePushMsgWaiting(ctx context.Context, meshClient *client.Client, _ comp
 	return nil
 }
 
-// TODO this is just a placeholder for whatever it'll be.
-type mapPin struct{}
+type MapPin struct {
+	Place string  `json:"place"`
+	Need  string  `json:"need"`
+	Color string  `json:"color"`
+	Lat   float64 `json:"lat"`
+	Lon   float64 `json:"lon"`
+}
 
-func toMapPin(ctx context.Context, message client.WaitingMessage) (*mapPin, bool) {
+func toMapPin(ctx context.Context, message client.WaitingMessage) (*MapPin, bool) {
 	// TODO
 	return nil, false
 }
 
-func addToMap(ctx context.Context, pin *mapPin) error {
+func addToMap(ctx context.Context, pin *MapPin) error {
 	// TODO
 	return nil
+}
+
+var localPlaces = map[string][2]float64{
+	"legacy emanuel hospital": {45.5436, -122.6754},
+}
+
+func classifyNeed(text string) (need string, color string) {
+	lower := strings.ToLower(text)
+	switch {
+	case strings.Contains(lower, "volunteer"):
+		return "volunteers", "blue"
+	case strings.Contains(lower, "suppl"):
+		return "supplies", "red"
+	default:
+		return "other", "green"
+	}
+}
+
+func extractPlace(text string) string {
+	doc, err := prose.NewDocument(text)
+	if err == nil {
+		var parts []string
+		for _, ent := range doc.Entities() {
+			if ent.Label == "FAC" || ent.Label == "ORG" || ent.Label == "GPE" || ent.Label == "LOC" {
+				parts = append(parts, ent.Text)
+			}
+		}
+		if len(parts) > 0 {
+			return strings.Join(parts, " ")
+		}
+	}
+	// Fallback before action verb if NER misses a facility name
+	if idx := strings.Index(strings.ToLower(text), " needs "); idx > 0 {
+		return strings.TrimSpace(text[:idx])
+	}
+	return text
+}
+
+func foo() {
+	input := "Legacy Emanuel Hospital needs volunteers"
+	place := extractPlace(input)
+	need, color := classifyNeed(input)
+
+	pin := MapPin{
+		Place: place,
+		Need:  need,
+		Color: color,
+	}
+	if coords, ok := localPlaces[strings.ToLower(place)]; ok {
+		pin.Lat = coords[0]
+		pin.Lon = coords[1]
+	}
+
+	out, _ := json.MarshalIndent(pin, "", "  ")
+	fmt.Println(string(out))
 }
