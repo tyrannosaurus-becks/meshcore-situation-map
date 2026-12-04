@@ -6,48 +6,81 @@ import (
 	"log"
 	"time"
 
+	"github.com/OwlShack/meshcore-go/companion"
 	"github.com/OwlShack/meshcore-go/companion/client"
 	"github.com/OwlShack/meshcore-go/companion/transport"
 )
 
 func main() {
-	t := transport.NewTCPTransport(transport.TCPConfig{Address: "localhost:5000"})
+	ctx := context.Background()
 
-	c := client.New(t)
-	c.SetErrorHandler(func(err error) { log.Printf("error: %v", err) })
+	meshClient := client.New(transport.NewTCPTransport(transport.TCPConfig{
+		Address: "localhost:5000",
+	}))
+	defer meshClient.Close()
+	meshClient.SetErrorHandler(func(err error) { log.Printf("error: %v", err) })
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-
-	if err := c.Connect(ctx); err != nil {
+	// Get connected and read device information to validate a successful connection.
+	startupCtx, startupCancel := context.WithTimeout(ctx, 10*time.Second)
+	defer startupCancel()
+	if err := startup(startupCtx, meshClient); err != nil {
 		log.Fatal(err)
 	}
-	defer c.Close()
 
-	info, err := c.DeviceQuery(ctx)
+	// Begin handling all messages that come in.
+	meshClient.OnPush(companion.PushMsgWaiting, func(resp companion.Response) {
+		if err := handlePushMsgWaiting(ctx, meshClient, resp); err != nil {
+			log.Printf("error handling push response: %v", err)
+		}
+		log.Print("push response handled successfully")
+	})
+
+	// TODO serve the map on localhost
+
+	// Wait until a shutdown signal is received.
+	<-ctx.Done()
+}
+
+func startup(ctx context.Context, meshClient *client.Client) error {
+	if err := meshClient.Connect(ctx); err != nil {
+		return err
+	}
+	info, err := meshClient.DeviceQuery(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	fmt.Printf("Firmware %s (%s), %d contacts max\n",
 		info.FirmwareVersionStr, info.FirmwareBuildDate, info.MaxContacts)
+	return nil
+}
 
-	contacts, err := c.GetContacts(ctx)
+func handlePushMsgWaiting(ctx context.Context, meshClient *client.Client, _ companion.Response) error {
+	msgs, err := meshClient.GetWaitingMessages(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	for _, ct := range contacts {
-		fmt.Printf("  %s (%x)\n", ct.AdvertName, ct.PublicKey[:6])
+	for _, msg := range msgs {
+		pin, ok := toMapPin(ctx, msg)
+		if !ok {
+			// It's a normal message, not one useful for mapping.
+			continue
+		}
+		if err := addToMap(ctx, pin); err != nil {
+			// TODO continue
+		}
 	}
+	return nil
+}
 
-	// Based on https://github.com/OwlShack/meshcore-go#push-handlers
-	//stop := c.OnPush(companion.PushSendConfirmed, func(resp companion.Response) {
-	//	ack := resp.Data.(companion.PushSendConfirmedResponse)
-	//	log.Printf("ACK %08x confirmed, round trip %d ms", ack.AckCode, ack.RoundTrip)
-	//})
-	//defer stop()
-	//
-	//c.OnPush(companion.PushMsgWaiting, func(companion.Response) {
-	//	msgs, err := c.GetWaitingMessages(ctx)
-	//	// msgs holds contact texts, channel texts and channel datagrams
-	//})
+// TODO this is just a placeholder for whatever it'll be.
+type mapPin struct{}
+
+func toMapPin(ctx context.Context, message client.WaitingMessage) (*mapPin, bool) {
+	// TODO
+	return nil, false
+}
+
+func addToMap(ctx context.Context, pin *mapPin) error {
+	// TODO
+	return nil
 }
