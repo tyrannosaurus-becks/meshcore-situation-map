@@ -66,15 +66,20 @@ func main() {
 	if err != nil {
 		log.Fatalf("get contacts: %v", err)
 	}
-	for _, ct := range contacts {
-		fmt.Printf("  contact: %s (%x)\n", ct.AdvertName, ct.PublicKey[:6])
+	channels := make(map[uint8]string)
+	for i := 0; i < int(info.MaxChannels); i++ {
+		channel, err := c.GetChannel(ctx, byte(i))
+		if err != nil {
+			log.Fatalf("get channel: %v", err)
+		}
+		channels[uint8(i)] = channel.Name
 	}
 
 	// 3. Receive: drain any queued messages, then listen for pushes & ACKs.
-	drainWaiting(ctx, c, contacts)
+	drainWaiting(ctx, c, contacts, channels)
 
 	stopMsgPush := c.OnPush(companion.PushMsgWaiting, func(companion.Response) {
-		drainWaiting(ctx, c, contacts)
+		drainWaiting(ctx, c, contacts, channels)
 	})
 	defer stopMsgPush()
 
@@ -94,7 +99,7 @@ func main() {
 	fmt.Println("\nShutting down...")
 }
 
-func drainWaiting(ctx context.Context, c *client.Client, contacts []companion.ContactResponse) {
+func drainWaiting(ctx context.Context, c *client.Client, contacts []companion.ContactResponse, channels map[uint8]string) {
 	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -105,13 +110,14 @@ func drainWaiting(ctx context.Context, c *client.Client, contacts []companion.Co
 	}
 	for _, m := range msgs {
 		if m.IsChannel {
-			fmt.Printf("[%s] %s\n", toTime(m.Channel.SenderTimestamp), m.Channel.Text)
+			fmt.Printf("[%s] [%s] %s\n", toTime(m.Channel.SenderTimestamp), channels[m.Channel.ChannelIdx], m.Channel.Text)
 		} else {
-			fmt.Printf("[%s] %s: %s\n", toTime(m.Contact.SenderTimestamp), naivelyFindContact(contacts, m.Contact.PubKeyPrefix), m.Contact.Text)
+			fmt.Printf("[%s] [DM] %s: %s\n", toTime(m.Contact.SenderTimestamp), naivelyFindContact(contacts, m.Contact.PubKeyPrefix), m.Contact.Text)
 		}
 	}
 }
 
+// TODO this could be much more efficient with a map.
 func naivelyFindContact(contacts []companion.ContactResponse, pubKeyPrefix [6]byte) string {
 	for _, ct := range contacts {
 		if !bytes.Equal(pubKeyPrefix[:], ct.PublicKey[:len(pubKeyPrefix)]) {
