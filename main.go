@@ -5,22 +5,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
-	"errors"
 	"fmt"
-	"io"
 	"log"
-	"net"
 	"os"
 	"os/signal"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
 	"github.com/OwlShack/meshcore-go/companion"
 	"github.com/OwlShack/meshcore-go/companion/client"
 	"github.com/OwlShack/meshcore-go/companion/transport"
-	"go.bug.st/serial"
+	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/bridge"
 )
 
 const (
@@ -33,14 +29,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// 1. Start the localhost:9000 serial bridge (single active client for two-way safety).
-	serialBridgeListener, err := net.Listen("tcp", addr)
-	if err != nil {
-		log.Fatalf("listen %s: %v", addr, err)
+	if err := bridge.Start(ctx, addr, portPath); err != nil {
+		log.Fatal(err)
 	}
-	defer serialBridgeListener.Close()
-
-	go runSerialBridge(ctx, serialBridgeListener, portPath)
 
 	// 2. Connect meshcore-go over TCP to localhost:9000.
 	t := transport.NewTCPTransport(transport.TCPConfig{Address: addr})
@@ -199,92 +190,4 @@ func sendDirectMessage(ctx context.Context, c *client.Client, pubKey []byte, tex
 	_ = pubKey
 	_ = text
 	return fmt.Errorf("wire SendTextMsg / SendMessage to your meshcore-go version")
-}
-
-func runSerialBridge(ctx context.Context, ln net.Listener, portPath string) {
-	go func() {
-		<-ctx.Done()
-		_ = ln.Close()
-	}()
-
-	mode := &serial.Mode{
-		BaudRate: 115200,
-		Parity:   serial.NoParity,
-		DataBits: 8,
-		StopBits: serial.OneStopBit,
-	}
-
-	var activeMu sync.Mutex
-	var activeConn net.Conn
-
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			log.Printf("bridge accept: %v", err)
-			continue
-		}
-
-		activeMu.Lock()
-		if activeConn != nil {
-			_ = activeConn.Close()
-		}
-		activeConn = conn
-		activeMu.Unlock()
-
-		go relaySerial(ctx, conn, portPath, mode)
-	}
-}
-
-func relaySerial(ctx context.Context, conn net.Conn, portPath string, mode *serial.Mode) {
-	defer conn.Close()
-
-	port, err := serial.Open(portPath, mode)
-	if err != nil {
-		log.Printf("serial open %s: %v", portPath, err)
-		return
-	}
-	defer port.Close()
-
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		buf := make([]byte, 2048)
-		for {
-			n, rerr := port.Read(buf)
-			if n > 0 {
-				if _, werr := conn.Write(buf[:n]); werr != nil {
-					return
-				}
-			}
-			if rerr != nil {
-				if !errors.Is(rerr, io.EOF) && ctx.Err() == nil {
-					log.Printf("serial read: %v", rerr)
-				}
-				return
-			}
-		}
-	}()
-
-	buf := make([]byte, 2048)
-	for {
-		n, rerr := conn.Read(buf)
-		if n > 0 {
-			if _, werr := port.Write(buf[:n]); werr != nil {
-				log.Printf("serial write: %v", werr)
-				break
-			}
-		}
-		if rerr != nil {
-			if !errors.Is(rerr, io.EOF) && ctx.Err() == nil {
-				log.Printf("bridge tcp read: %v", rerr)
-			}
-			break
-		}
-	}
-
-	_ = conn.Close()
-	<-done
 }
