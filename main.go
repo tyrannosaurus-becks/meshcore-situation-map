@@ -112,7 +112,7 @@ func drainWaiting(ctx context.Context, c *client.Client, contacts []companion.Co
 		if m.IsChannel {
 			fmt.Printf("[%s] [%s] %s\n", toTime(m.Channel.SenderTimestamp), channels[m.Channel.ChannelIdx], m.Channel.Text)
 		} else {
-			fmt.Printf("[%s] [DM] %s: %s\n", toTime(m.Contact.SenderTimestamp), naivelyFindContact(contacts, m.Contact.PubKeyPrefix), m.Contact.Text)
+			fmt.Printf("[%s] [Direct Message] %s: %s\n", toTime(m.Contact.SenderTimestamp), naivelyFindContact(contacts, m.Contact.PubKeyPrefix), m.Contact.Text)
 		}
 	}
 }
