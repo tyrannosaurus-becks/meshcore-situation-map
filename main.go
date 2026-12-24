@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/hex"
 	"errors"
@@ -70,10 +71,10 @@ func main() {
 	}
 
 	// 3. Receive: drain any queued messages, then listen for pushes & ACKs.
-	drainWaiting(ctx, c)
+	drainWaiting(ctx, c, contacts)
 
 	stopMsgPush := c.OnPush(companion.PushMsgWaiting, func(companion.Response) {
-		drainWaiting(ctx, c)
+		drainWaiting(ctx, c, contacts)
 	})
 	defer stopMsgPush()
 
@@ -93,7 +94,7 @@ func main() {
 	fmt.Println("\nShutting down...")
 }
 
-func drainWaiting(ctx context.Context, c *client.Client) {
+func drainWaiting(ctx context.Context, c *client.Client, contacts []companion.ContactResponse) {
 	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
@@ -103,8 +104,27 @@ func drainWaiting(ctx context.Context, c *client.Client) {
 		return
 	}
 	for _, m := range msgs {
-		fmt.Printf("[RX] %+v\n", m)
+		if m.IsChannel {
+			fmt.Printf("[%s] %s\n", toTime(m.Channel.SenderTimestamp), m.Channel.Text)
+		} else {
+			fmt.Printf("[%s] %s: %s\n", toTime(m.Contact.SenderTimestamp), naivelyFindContact(contacts, m.Contact.PubKeyPrefix), m.Contact.Text)
+		}
 	}
+}
+
+func naivelyFindContact(contacts []companion.ContactResponse, pubKeyPrefix [6]byte) string {
+	for _, ct := range contacts {
+		if !bytes.Equal(pubKeyPrefix[:], ct.PublicKey[:len(pubKeyPrefix)]) {
+			continue
+		}
+		return ct.AdvertName
+	}
+	return "contact name not found"
+}
+
+func toTime(timestamp uint32) string {
+	localTime := time.Unix(int64(timestamp), 0)
+	return fmt.Sprintf(localTime.Format("01/02 15:04"))
 }
 
 func readStdinAndSend(ctx context.Context, c *client.Client, channelIdx uint8, contacts []companion.ContactResponse) {
