@@ -13,8 +13,7 @@ var registry = map[string]func() string{
 }
 
 func Detected(content string) bool {
-	has := commandPrefix == string(content[0])
-	return has
+	return commandPrefix == string(content[len(commandPrefix)-1])
 }
 
 func Execute(content string) (response string) {

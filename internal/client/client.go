@@ -7,13 +7,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OwlShack/meshcore-go"
 	"github.com/OwlShack/meshcore-go/companion"
 	"github.com/OwlShack/meshcore-go/companion/client"
 	"github.com/OwlShack/meshcore-go/companion/transport"
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/models"
 )
 
-const msgBufferSize = 100
+const (
+	directMsgFlag = "direct message"
+	msgBufferSize = 100
+)
 
 func New(ctx context.Context, addr string) (*Client, error) {
 
@@ -104,8 +108,22 @@ func (c *Client) Messages() <-chan *models.Message {
 	return c.messages
 }
 
-func (c *Client) Send(msg *models.Message) error {
-	// TODO
+func (c *Client) Send(ctx context.Context, msg *models.Message) error {
+	if msg.Channel == directMsgFlag {
+		// TODO
+	} else {
+		// ctx, channelIdx byte, text string, txtType byte
+		for channelIdx, channelName := range c.channels {
+			if msg.Channel != channelName {
+				continue
+			}
+			if _, err := c.client.SendChannelTextMessage(ctx, channelIdx, msg.Content, meshcore.TxtTypePlain); err != nil {
+				fmt.Println(err)
+			}
+		}
+
+	}
+
 	return nil
 }
 
@@ -141,7 +159,7 @@ func (c *Client) parse(msg client.WaitingMessage) *models.Message {
 	}
 	return &models.Message{
 		Timestamp: msg.Contact.SenderTimestamp,
-		Channel:   "direct message",
+		Channel:   directMsgFlag,
 		Sender:    c.contacts[msg.Contact.PubKeyPrefix],
 		Content:   msg.Contact.Text,
 	}

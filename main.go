@@ -43,7 +43,7 @@ func main() {
 				Sender:    msg.Sender,
 				Content:   command.Execute(msg.Content),
 			}
-			if err := c.Send(resp); err != nil {
+			if err := c.Send(ctx, resp); err != nil {
 				fmt.Println(err)
 			}
 			fmt.Printf("sent successfully: %+v\n", resp)
