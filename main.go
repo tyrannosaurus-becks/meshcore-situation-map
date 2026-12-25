@@ -10,7 +10,7 @@ import (
 
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/bridge"
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/client"
-	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/command"
+	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/commands"
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/models"
 )
 
@@ -36,12 +36,17 @@ func main() {
 
 	for msg := range c.Messages() {
 		fmt.Println(msg.String())
-		if command.Detected(msg.Content) {
+
+		responses := commands.Process(msg)
+		if len(responses) == 0 {
+			continue
+		}
+		for _, response := range responses {
 			resp := &models.Message{
 				Timestamp: msg.Timestamp,
 				Channel:   msg.Channel,
 				Sender:    msg.Sender,
-				Content:   command.Execute(msg.Content),
+				Content:   response,
 			}
 			if err := c.Send(ctx, resp); err != nil {
 				fmt.Println(err)
