@@ -38,9 +38,6 @@ func main() {
 		fmt.Println(msg.String())
 
 		responses := commands.Process(msg)
-		if len(responses) == 0 {
-			continue
-		}
 		for _, response := range responses {
 			resp := &models.Message{
 				Timestamp: msg.Timestamp,
