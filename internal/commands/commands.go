@@ -5,16 +5,18 @@ import (
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/models"
 )
 
-const commandPrefix = "/"
-
 type command interface {
 	Process(msg *models.Message) (responses []string)
 }
 
 var allCommands = func() []command {
+
 	pingHandler := &registry.PingHandler{}
+	replayHandler := &registry.ReplayHandler{}
+
 	return []command{
 		pingHandler,
+		replayHandler,
 	}
 }()
 
