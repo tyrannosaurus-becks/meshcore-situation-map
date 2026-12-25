@@ -39,14 +39,13 @@ func New(ctx context.Context, addr string) (*Client, error) {
 	fmt.Printf("Firmware %s (%s), %d contacts max\n",
 		info.FirmwareVersionStr, info.FirmwareBuildDate, info.MaxContacts)
 
-	contactCache := make(map[[6]byte]string)
+	contactCache := make(map[[32]byte]string)
 	contacts, err := c.GetContacts(ctx)
 	if err != nil {
 		log.Fatalf("get contacts: %v", err)
 	}
 	for _, contact := range contacts {
-		pubKeyPrefix := [6]byte(contact.PublicKey[:6])
-		contactCache[pubKeyPrefix] = contact.AdvertName
+		contactCache[contact.PublicKey] = contact.AdvertName
 	}
 
 	channelCache := make(map[uint8]string)
@@ -92,7 +91,7 @@ type Client struct {
 
 	// cached at startup
 	channels map[uint8]string
-	contacts map[[6]byte]string
+	contacts map[[32]byte]string
 
 	// surfaces messages we receive
 	waitingMessages chan client.WaitingMessage
@@ -110,9 +109,19 @@ func (c *Client) Messages() <-chan *models.Message {
 
 func (c *Client) Send(ctx context.Context, msg *models.Message) error {
 	if msg.Channel == directMsgFlag {
-		// TODO
+		var pubKey [32]byte
+		for pk, name := range c.contacts {
+			if name == msg.Sender {
+				pubKey = pk
+				break
+			}
+		}
+		identity := meshcore.NewIdentity(pubKey)
+		if _, err := c.client.SendTextMessage(ctx, identity, msg.Content, meshcore.TxtTypePlain); err != nil {
+			fmt.Println(err)
+		}
 	} else {
-		// ctx, channelIdx byte, text string, txtType byte
+		// TODO this range isn't the best...
 		for channelIdx, channelName := range c.channels {
 			if msg.Channel != channelName {
 				continue
@@ -157,10 +166,17 @@ func (c *Client) parse(msg client.WaitingMessage) *models.Message {
 			Content:   fields[1],
 		}
 	}
+	var sender string
+	for pubKey, name := range c.contacts {
+		if msg.Contact.PubKeyPrefix == [6]byte(pubKey[:6]) {
+			sender = name
+			break
+		}
+	}
 	return &models.Message{
 		Timestamp: msg.Contact.SenderTimestamp,
 		Channel:   directMsgFlag,
-		Sender:    c.contacts[msg.Contact.PubKeyPrefix],
+		Sender:    sender,
 		Content:   msg.Contact.Text,
 	}
 }
