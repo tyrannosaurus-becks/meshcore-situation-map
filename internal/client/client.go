@@ -12,6 +12,8 @@ import (
 	"github.com/OwlShack/meshcore-go/companion/transport"
 )
 
+const msgBufferSize = 100
+
 func New(ctx context.Context, addr string) (*Client, error) {
 
 	t := transport.NewTCPTransport(transport.TCPConfig{Address: addr})
@@ -51,45 +53,50 @@ func New(ctx context.Context, addr string) (*Client, error) {
 		channelCache[uint8(i)] = channel.Name
 	}
 
+	waitingMessages := make(chan client.WaitingMessage, msgBufferSize)
+	drainWaiting(ctx, c, waitingMessages)
+
 	cachingClient := &Client{
-		client:   c,
-		channels: channelCache,
-		contacts: contactCache,
-		messages: make(chan *Message, 64),
+		client:          c,
+		channels:        channelCache,
+		contacts:        contactCache,
+		waitingMessages: waitingMessages,
+		messages:        make(chan *Message, msgBufferSize),
+		closeClient:     c.Close,
+		stopAckPush: c.OnPush(companion.PushSendConfirmed, func(resp companion.Response) {
+			if ack, ok := resp.Data.(companion.PushSendConfirmedResponse); ok {
+				log.Printf("ACK %08x confirmed (RTT %d ms)", ack.AckCode, ack.RoundTrip)
+			}
+		}),
+		stopMsgPush: c.OnPush(companion.PushMsgWaiting, func(companion.Response) {
+			drainWaiting(ctx, c, waitingMessages)
+		}),
 	}
 
-	// 3. Receive: drain any queued messages, then listen for pushes & ACKs.
-	cachingClient.drainWaiting(ctx)
-
-	stopMsgPush := c.OnPush(companion.PushMsgWaiting, func(companion.Response) {
-		cachingClient.drainWaiting(ctx)
-	})
-
-	stopAckPush := c.OnPush(companion.PushSendConfirmed, func(resp companion.Response) {
-		if ack, ok := resp.Data.(companion.PushSendConfirmedResponse); ok {
-			log.Printf("ACK %08x confirmed (RTT %d ms)", ack.AckCode, ack.RoundTrip)
+	go func() {
+		for waitingMessage := range waitingMessages {
+			cachingClient.messages <- cachingClient.parse(waitingMessage)
 		}
-	})
-
-	cachingClient.close = func() {
-		stopAckPush()
-		stopMsgPush()
-		_ = c.Close()
-	}
+	}()
 
 	return cachingClient, nil
 }
 
 type Client struct {
 	client *client.Client
-	close  func()
 
 	// cached at startup
 	channels map[uint8]string
 	contacts map[[6]byte]string
 
 	// surfaces messages we receive
-	messages chan *Message
+	waitingMessages chan client.WaitingMessage
+	messages        chan *Message
+
+	// close these at the end
+	closeClient func() error
+	stopAckPush func()
+	stopMsgPush func()
 }
 
 func (c *Client) Messages() <-chan *Message {
@@ -102,20 +109,22 @@ func (c *Client) Send(msg *Message) error {
 }
 
 func (c *Client) Close() {
-	c.close()
+	_ = c.closeClient()
+	c.stopAckPush()
+	c.stopMsgPush()
 }
 
-func (c *Client) drainWaiting(ctx context.Context) {
+func drainWaiting(ctx context.Context, c *client.Client, out chan<- client.WaitingMessage) {
 	reqCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	msgs, err := c.client.GetWaitingMessages(reqCtx)
+	msgs, err := c.GetWaitingMessages(reqCtx)
 	if err != nil {
 		log.Printf("get waiting messages: %v", err)
 		return
 	}
 	for _, m := range msgs {
-		c.messages <- c.parse(m)
+		out <- m // TODO I need to parse them and send them out
 	}
 }
 
