@@ -124,7 +124,7 @@ func drainWaiting(ctx context.Context, c *client.Client, out chan<- client.Waiti
 		return
 	}
 	for _, m := range msgs {
-		out <- m // TODO I need to parse them and send them out
+		out <- m
 	}
 }
 
