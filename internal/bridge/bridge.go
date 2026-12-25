@@ -79,14 +79,14 @@ func readTCPToSerial(ctx context.Context, port serial.Port, conn net.Conn) {
 		if n > 0 {
 			if _, werr := port.Write(buf[:n]); werr != nil {
 				log.Printf("serial write: %v", werr)
-				break
+				return
 			}
 		}
 		if rerr != nil {
 			if !errors.Is(rerr, io.EOF) && ctx.Err() == nil {
 				log.Printf("bridge tcp read: %v", rerr)
 			}
-			break
+			return
 		}
 	}
 }
