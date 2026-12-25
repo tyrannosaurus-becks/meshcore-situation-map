@@ -9,6 +9,12 @@ import (
 
 const maxCacheSize = 32
 
+func NewReplayHandler() *ReplayHandler {
+	return &ReplayHandler{
+		cache: make(map[string]*fifoCache),
+	}
+}
+
 type ReplayHandler struct {
 	// channel name to a cache of its last 32 messages
 	cache map[string]*fifoCache

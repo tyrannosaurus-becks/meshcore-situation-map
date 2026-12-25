@@ -12,7 +12,7 @@ type command interface {
 var allCommands = func() []command {
 
 	pingHandler := &registry.PingHandler{}
-	replayHandler := &registry.ReplayHandler{}
+	replayHandler := registry.NewReplayHandler()
 
 	return []command{
 		pingHandler,

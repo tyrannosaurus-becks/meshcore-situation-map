@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/bridge"
 	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/client"
@@ -49,6 +50,9 @@ func main() {
 				fmt.Println(err)
 			}
 			fmt.Printf("sent successfully: %+v\n", resp)
+
+			// don't send too fast or messages get dropped.
+			time.Sleep(time.Second)
 		}
 	}
 
