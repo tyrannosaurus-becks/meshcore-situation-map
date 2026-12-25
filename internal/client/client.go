@@ -10,6 +10,7 @@ import (
 	"github.com/OwlShack/meshcore-go/companion"
 	"github.com/OwlShack/meshcore-go/companion/client"
 	"github.com/OwlShack/meshcore-go/companion/transport"
+	"github.com/tyrannosaurus-becks/meshcore-situation-map/internal/models"
 )
 
 const msgBufferSize = 100
@@ -61,7 +62,7 @@ func New(ctx context.Context, addr string) (*Client, error) {
 		channels:        channelCache,
 		contacts:        contactCache,
 		waitingMessages: waitingMessages,
-		messages:        make(chan *Message, msgBufferSize),
+		messages:        make(chan *models.Message, msgBufferSize),
 		closeClient:     c.Close,
 		stopAckPush: c.OnPush(companion.PushSendConfirmed, func(resp companion.Response) {
 			if ack, ok := resp.Data.(companion.PushSendConfirmedResponse); ok {
@@ -91,7 +92,7 @@ type Client struct {
 
 	// surfaces messages we receive
 	waitingMessages chan client.WaitingMessage
-	messages        chan *Message
+	messages        chan *models.Message
 
 	// close these at the end
 	closeClient func() error
@@ -99,11 +100,11 @@ type Client struct {
 	stopMsgPush func()
 }
 
-func (c *Client) Messages() <-chan *Message {
+func (c *Client) Messages() <-chan *models.Message {
 	return c.messages
 }
 
-func (c *Client) Send(msg *Message) error {
+func (c *Client) Send(msg *models.Message) error {
 	// TODO
 	return nil
 }
@@ -128,17 +129,17 @@ func drainWaiting(ctx context.Context, c *client.Client, out chan<- client.Waiti
 	}
 }
 
-func (c *Client) parse(msg client.WaitingMessage) *Message {
+func (c *Client) parse(msg client.WaitingMessage) *models.Message {
 	if msg.IsChannel {
 		fields := strings.Split(msg.Channel.Text, ": ")
-		return &Message{
+		return &models.Message{
 			Timestamp: msg.Channel.SenderTimestamp,
 			Channel:   c.channels[msg.Channel.ChannelIdx],
 			Sender:    fields[0],
 			Content:   fields[1],
 		}
 	}
-	return &Message{
+	return &models.Message{
 		Timestamp: msg.Contact.SenderTimestamp,
 		Channel:   "direct message",
 		Sender:    c.contacts[msg.Contact.PubKeyPrefix],
