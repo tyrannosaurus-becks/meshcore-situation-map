@@ -13,26 +13,31 @@ import (
 
 // TODO surface async failures
 func Start(ctx context.Context, addr, portPath string) error {
+	b := &betweenUSBAndTCP{}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("listen %s: %v", addr, err)
 	}
-	go run(ctx, ln, portPath)
+	b.closers = append(b.closers, ln)
+	fmt.Printf("listener opened at %s\n", addr)
+
+	go b.run(ctx, ln, portPath)
 	return nil
 }
 
-func run(ctx context.Context, ln net.Listener, portPath string) {
-	go func() {
-		<-ctx.Done()
-		_ = ln.Close()
-	}()
+type betweenUSBAndTCP struct {
+	closers []io.Closer
+}
+
+func (b *betweenUSBAndTCP) run(ctx context.Context, ln net.Listener, portPath string) {
+	defer b.close()
 
 	conn, err := ln.Accept()
 	if err != nil {
 		log.Printf("bridge failed: %v", err)
 		return
 	}
-	defer conn.Close()
+	b.closers = append(b.closers, conn)
 	fmt.Printf("bridge started %v\n", conn.RemoteAddr())
 
 	port, err := serial.Open(portPath, &serial.Mode{
@@ -45,13 +50,21 @@ func run(ctx context.Context, ln net.Listener, portPath string) {
 		log.Printf("serial open failed on %s: %v", portPath, err)
 		return
 	}
-	defer port.Close()
+	b.closers = append(b.closers, port)
 	fmt.Println("serial opened")
 
 	go readSerialToTCP(ctx, port, conn)
 	go readTCPToSerial(ctx, port, conn)
 
 	<-ctx.Done()
+}
+
+func (b *betweenUSBAndTCP) close() {
+	for _, c := range b.closers {
+		if err := c.Close(); err != nil {
+			log.Printf("err closing bridge: %v", err)
+		}
+	}
 }
 
 func readSerialToTCP(ctx context.Context, port serial.Port, conn net.Conn) {
